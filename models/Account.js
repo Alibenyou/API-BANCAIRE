@@ -1,160 +1,193 @@
-const fs = require('fs');
-const path = require('path');
+const supabase = require('../config/supabase');
 const { v4: uuidv4 } = require('uuid');
 
-// Définir le chemin absolu pour database.json
-const DB_PATH = path.join(process.cwd(), 'data', 'database.json');
-
-// Fonction pour s'assurer que le dossier data existe
-const ensureDataDirectory = () => {
-  const dataDir = path.join(process.cwd(), 'data');
-  if (!fs.existsSync(dataDir)) {
-    console.log('📁 Création du dossier data...');
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-};
-
-// Initialiser la base de données
-const initDB = () => {
-  try {
-    ensureDataDirectory();
-    
-    if (!fs.existsSync(DB_PATH)) {
-      console.log('📄 Création du fichier database.json...');
-      const initialData = { accounts: [] };
-      fs.writeFileSync(DB_PATH, JSON.stringify(initialData, null, 2), 'utf8');
-      console.log('✅ Base de données initialisée avec succès');
-    }
-  } catch (error) {
-    console.error('❌ Erreur lors de l\'initialisation de la DB:', error.message);
-    throw error;
-  }
-};
-
-const readDB = () => {
-  try {
-    initDB();
-    const data = fs.readFileSync(DB_PATH, 'utf8');
-    return JSON.parse(data);
-  } catch (error) {
-    console.error('❌ Erreur de lecture DB:', error.message);
-    return { accounts: [] };
-  }
-};
-
-const writeDB = (data) => {
-  try {
-    ensureDataDirectory();
-    fs.writeFileSync(DB_PATH, JSON.stringify(data, null, 2), 'utf8');
-    console.log('✅ Données sauvegardées avec succès');
-  } catch (error) {
-    console.error('❌ Erreur d\'écriture DB:', error.message);
-    throw error;
-  }
-};
-
 class Account {
-  // Créer un nouveau compte
-  static create(accountData) {
-    try {
-      const db = readDB();
-      
-      const newAccount = {
-        id: uuidv4(),
-        accountNumber: `ACC${Date.now()}${Math.floor(Math.random() * 1000)}`,
-        firstName: accountData.firstName,
-        lastName: accountData.lastName,
-        email: accountData.email,
-        phone: accountData.phone,
-        balance: Number(accountData.initialDeposit) || 0,
-        type: accountData.type || 'courant',
-        status: 'active',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      
-      db.accounts.push(newAccount);
-      writeDB(db);
-      
-      return newAccount;
-    } catch (error) {
-      console.error('❌ Erreur création compte:', error);
-      throw new Error(`Impossible de créer le compte: ${error.message}`);
+    // Créer un nouveau compte
+    static async create(accountData) {
+        try {
+            const accountNumber = `ACC${Date.now()}${Math.floor(Math.random() * 1000)}`;
+            
+            const { data, error } = await supabase
+                .from('accounts')
+                .insert([{
+                    account_number: accountNumber,
+                    first_name: accountData.firstName,
+                    last_name: accountData.lastName,
+                    email: accountData.email,
+                    phone: accountData.phone,
+                    balance: accountData.initialDeposit || 0,
+                    type: accountData.type || 'courant',
+                    status: 'active'
+                }])
+                .select()
+                .single();
+            
+            if (error) throw error;
+            
+            // Transformer les données pour correspondre à l'ancien format
+            return {
+                id: data.id,
+                accountNumber: data.account_number,
+                firstName: data.first_name,
+                lastName: data.last_name,
+                email: data.email,
+                phone: data.phone,
+                balance: parseFloat(data.balance),
+                type: data.type,
+                status: data.status,
+                createdAt: data.created_at,
+                updatedAt: data.updated_at
+            };
+        } catch (error) {
+            console.error('❌ Erreur création compte:', error);
+            throw error;
+        }
     }
-  }
-  
-  // Lister tous les comptes
-  static findAll(filters = {}) {
-    try {
-      const db = readDB();
-      let accounts = db.accounts || [];
-      
-      // Filtrage optionnel
-      if (filters.status) {
-        accounts = accounts.filter(acc => acc.status === filters.status);
-      }
-      if (filters.type) {
-        accounts = accounts.filter(acc => acc.type === filters.type);
-      }
-      
-      return accounts;
-    } catch (error) {
-      console.error('❌ Erreur lecture comptes:', error);
-      return [];
+    
+    // Lister tous les comptes
+    static async findAll(filters = {}) {
+        try {
+            let query = supabase
+                .from('accounts')
+                .select('*')
+                .order('created_at', { ascending: false });
+            
+            if (filters.status) {
+                query = query.eq('status', filters.status);
+            }
+            if (filters.type) {
+                query = query.eq('type', filters.type);
+            }
+            
+            const { data, error } = await query;
+            
+            if (error) throw error;
+            
+            return data.map(account => ({
+                id: account.id,
+                accountNumber: account.account_number,
+                firstName: account.first_name,
+                lastName: account.last_name,
+                email: account.email,
+                phone: account.phone,
+                balance: parseFloat(account.balance),
+                type: account.type,
+                status: account.status,
+                createdAt: account.created_at,
+                updatedAt: account.updated_at
+            }));
+        } catch (error) {
+            console.error('❌ Erreur lecture comptes:', error);
+            return [];
+        }
     }
-  }
-  
-  // Trouver un compte par ID
-  static findById(id) {
-    try {
-      const db = readDB();
-      return db.accounts.find(acc => acc.id === id);
-    } catch (error) {
-      console.error('❌ Erreur recherche compte:', error);
-      return null;
+    
+    // Trouver un compte par ID
+    static async findById(id) {
+        try {
+            const { data, error } = await supabase
+                .from('accounts')
+                .select('*')
+                .eq('id', id)
+                .single();
+            
+            if (error) throw error;
+            
+            if (!data) return null;
+            
+            return {
+                id: data.id,
+                accountNumber: data.account_number,
+                firstName: data.first_name,
+                lastName: data.last_name,
+                email: data.email,
+                phone: data.phone,
+                balance: parseFloat(data.balance),
+                type: data.type,
+                status: data.status,
+                createdAt: data.created_at,
+                updatedAt: data.updated_at
+            };
+        } catch (error) {
+            console.error('❌ Erreur recherche compte:', error);
+            return null;
+        }
     }
-  }
-  
-  // Trouver par numéro de compte
-  static findByAccountNumber(accountNumber) {
-    try {
-      const db = readDB();
-      return db.accounts.find(acc => acc.accountNumber === accountNumber);
-    } catch (error) {
-      console.error('❌ Erreur recherche par numéro:', error);
-      return null;
+    
+    // Trouver par email
+    static async findByEmail(email) {
+        try {
+            const { data, error } = await supabase
+                .from('accounts')
+                .select('*')
+                .eq('email', email)
+                .single();
+            
+            if (error && error.code !== 'PGRST116') throw error;
+            
+            if (!data) return null;
+            
+            return {
+                id: data.id,
+                accountNumber: data.account_number,
+                firstName: data.first_name,
+                lastName: data.last_name,
+                email: data.email,
+                phone: data.phone,
+                balance: parseFloat(data.balance),
+                type: data.type,
+                status: data.status,
+                createdAt: data.created_at,
+                updatedAt: data.updated_at
+            };
+        } catch (error) {
+            console.error('❌ Erreur recherche par email:', error);
+            return null;
+        }
     }
-  }
-  
-  // Mettre à jour un compte
-  static update(id, updateData) {
-    try {
-      const db = readDB();
-      const index = db.accounts.findIndex(acc => acc.id === id);
-      
-      if (index === -1) return null;
-      
-      db.accounts[index] = {
-        ...db.accounts[index],
-        ...updateData,
-        updatedAt: new Date().toISOString()
-      };
-      
-      writeDB(db);
-      return db.accounts[index];
-    } catch (error) {
-      console.error('❌ Erreur mise à jour:', error);
-      return null;
+    
+    // Mettre à jour un compte
+    static async update(id, updateData) {
+        try {
+            const updateFields = {};
+            if (updateData.balance !== undefined) updateFields.balance = updateData.balance;
+            if (updateData.status !== undefined) updateFields.status = updateData.status;
+            if (updateData.firstName !== undefined) updateFields.first_name = updateData.firstName;
+            if (updateData.lastName !== undefined) updateFields.last_name = updateData.lastName;
+            if (updateData.phone !== undefined) updateFields.phone = updateData.phone;
+            
+            const { data, error } = await supabase
+                .from('accounts')
+                .update(updateFields)
+                .eq('id', id)
+                .select()
+                .single();
+            
+            if (error) throw error;
+            
+            return {
+                id: data.id,
+                accountNumber: data.account_number,
+                firstName: data.first_name,
+                lastName: data.last_name,
+                email: data.email,
+                phone: data.phone,
+                balance: parseFloat(data.balance),
+                type: data.type,
+                status: data.status,
+                createdAt: data.created_at,
+                updatedAt: data.updated_at
+            };
+        } catch (error) {
+            console.error('❌ Erreur mise à jour:', error);
+            return null;
+        }
     }
-  }
-  
-  // Supprimer un compte (soft delete)
-  static delete(id) {
-    return this.update(id, { status: 'closed' });
-  }
+    
+    // Supprimer un compte (soft delete)
+    static async delete(id) {
+        return this.update(id, { status: 'closed' });
+    }
 }
-
-// Initialiser la DB au démarrage
-initDB();
 
 module.exports = Account;
