@@ -1,8 +1,6 @@
 const supabase = require('../config/supabase');
-const { v4: uuidv4 } = require('uuid');
 
 class Transaction {
-    // Sauvegarder une transaction
     static async save(transactionData) {
         try {
             const { data, error } = await supabase
@@ -38,7 +36,6 @@ class Transaction {
         }
     }
     
-    // Récupérer l'historique d'un compte
     static async getHistory(accountId, limit = 50) {
         try {
             const { data, error } = await supabase
@@ -62,7 +59,7 @@ class Transaction {
                 date: transaction.created_at
             }));
         } catch (error) {
-            console.error('❌ Erreur lecture historique:', error);
+            console.error('❌ Erreur getHistory:', error);
             return [];
         }
     }

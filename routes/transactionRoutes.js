@@ -6,13 +6,16 @@ const {
     getTransactionHistory,
     getBalance 
 } = require('../controllers/transactionController');
+const { authenticate } = require('../middleware/auth');
 
 /**
  * @swagger
  * /api/transactions/deposit:
  *   post:
- *     summary: Effectuer un dépôt sur un compte
+ *     summary: Effectuer un dépôt
  *     tags: [Transactions]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -25,30 +28,26 @@ const {
  *             properties:
  *               accountId:
  *                 type: string
- *                 format: uuid
- *                 example: "550e8400-e29b-41d4-a716-446655440000"
  *               amount:
  *                 type: number
- *                 example: 5000
  *               description:
  *                 type: string
- *                 example: "Dépôt espèces"
  *     responses:
  *       200:
- *         description: Dépôt effectué avec succès
+ *         description: Dépôt effectué
  *       400:
- *         description: Montant invalide
- *       404:
- *         description: Compte non trouvé
+ *         description: Erreur de validation
  */
-router.post('/deposit', deposit);
+router.post('/deposit', authenticate, deposit);
 
 /**
  * @swagger
  * /api/transactions/withdraw:
  *   post:
- *     summary: Effectuer un retrait sur un compte
+ *     summary: Effectuer un retrait
  *     tags: [Transactions]
+ *     security:
+ *       - bearerAuth: []
  *     requestBody:
  *       required: true
  *       content:
@@ -61,23 +60,17 @@ router.post('/deposit', deposit);
  *             properties:
  *               accountId:
  *                 type: string
- *                 format: uuid
- *                 example: "550e8400-e29b-41d4-a716-446655440000"
  *               amount:
  *                 type: number
- *                 example: 3000
  *               description:
  *                 type: string
- *                 example: "Retrait distributeur"
  *     responses:
  *       200:
- *         description: Retrait effectué avec succès
+ *         description: Retrait effectué
  *       400:
- *         description: Montant invalide ou solde insuffisant
- *       404:
- *         description: Compte non trouvé
+ *         description: Erreur de validation ou solde insuffisant
  */
-router.post('/withdraw', withdraw);
+router.post('/withdraw', authenticate, withdraw);
 
 /**
  * @swagger
@@ -85,80 +78,47 @@ router.post('/withdraw', withdraw);
  *   get:
  *     summary: Obtenir le solde d'un compte
  *     tags: [Transactions]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: accountId
  *         required: true
  *         schema:
  *           type: string
- *           format: uuid
- *         description: ID du compte
  *     responses:
  *       200:
  *         description: Solde du compte
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 accountId:
- *                   type: string
- *                 accountNumber:
- *                   type: string
- *                 accountHolder:
- *                   type: string
- *                 balance:
- *                   type: number
- *                 currency:
- *                   type: string
  *       404:
  *         description: Compte non trouvé
  */
-router.get('/balance/:accountId', getBalance);
+router.get('/balance/:accountId', authenticate, getBalance);
 
 /**
  * @swagger
  * /api/transactions/history/{accountId}:
  *   get:
- *     summary: Obtenir l'historique des transactions d'un compte
+ *     summary: Obtenir l'historique des transactions
  *     tags: [Transactions]
+ *     security:
+ *       - bearerAuth: []
  *     parameters:
  *       - in: path
  *         name: accountId
  *         required: true
  *         schema:
  *           type: string
- *           format: uuid
- *         description: ID du compte
  *       - in: query
  *         name: limit
  *         schema:
  *           type: integer
  *           default: 50
- *         description: Nombre maximum de transactions à retourner
  *     responses:
  *       200:
  *         description: Historique des transactions
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 accountId:
- *                   type: string
- *                 accountNumber:
- *                   type: string
- *                 currentBalance:
- *                   type: number
- *                 totalTransactions:
- *                   type: integer
- *                 transactions:
- *                   type: array
- *                   items:
- *                     $ref: '#/components/schemas/Transaction'
  *       404:
  *         description: Compte non trouvé
  */
-router.get('/history/:accountId', getTransactionHistory);
+router.get('/history/:accountId', authenticate, getTransactionHistory);
 
 module.exports = router;

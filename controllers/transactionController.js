@@ -1,6 +1,16 @@
 const Account = require('../models/Account');
 const Transaction = require('../models/Transaction');
 
+// Vérifier que le compte appartient à l'utilisateur
+const checkAccountOwnership = async (accountId, userId) => {
+    const account = await Account.findById(accountId);
+    if (!account) throw new Error('Compte non trouvé');
+    if (account.userId !== userId) {
+        throw new Error('Ce compte ne vous appartient pas');
+    }
+    return account;
+};
+
 // Effectuer un dépôt
 const deposit = async (req, res) => {
     try {
@@ -15,11 +25,8 @@ const deposit = async (req, res) => {
             return res.status(400).json({ error: 'Le montant doit être un nombre positif' });
         }
         
-        // Vérifier si le compte existe
-        const account = await Account.findById(accountId);
-        if (!account) {
-            return res.status(404).json({ error: 'Compte non trouvé' });
-        }
+        // Vérifier que le compte appartient à l'utilisateur
+        const account = await checkAccountOwnership(accountId, req.user.id);
         
         if (account.status !== 'active') {
             return res.status(400).json({ error: 'Compte désactivé' });
@@ -56,6 +63,12 @@ const deposit = async (req, res) => {
         
     } catch (error) {
         console.error('❌ Erreur dépôt:', error);
+        if (error.message === 'Compte non trouvé') {
+            return res.status(404).json({ error: 'Compte non trouvé' });
+        }
+        if (error.message === 'Ce compte ne vous appartient pas') {
+            return res.status(403).json({ error: error.message });
+        }
         res.status(500).json({ error: 'Erreur lors du dépôt' });
     }
 };
@@ -74,19 +87,16 @@ const withdraw = async (req, res) => {
             return res.status(400).json({ error: 'Le montant doit être un nombre positif' });
         }
         
-        // Vérifier si le compte existe
-        const account = await Account.findById(accountId);
-        if (!account) {
-            return res.status(404).json({ error: 'Compte non trouvé' });
-        }
+        // Vérifier que le compte appartient à l'utilisateur
+        const account = await checkAccountOwnership(accountId, req.user.id);
         
         if (account.status !== 'active') {
             return res.status(400).json({ error: 'Compte désactivé' });
         }
         
-        // Vérifier le solde suffisant
+        // Vérifier le solde
         if (account.balance < amount) {
-            return res.status(400).json({ 
+            return res.status(400).json({
                 error: 'Solde insuffisant',
                 currentBalance: account.balance,
                 requestedAmount: amount,
@@ -125,7 +135,42 @@ const withdraw = async (req, res) => {
         
     } catch (error) {
         console.error('❌ Erreur retrait:', error);
+        if (error.message === 'Compte non trouvé') {
+            return res.status(404).json({ error: 'Compte non trouvé' });
+        }
+        if (error.message === 'Ce compte ne vous appartient pas') {
+            return res.status(403).json({ error: error.message });
+        }
         res.status(500).json({ error: 'Erreur lors du retrait' });
+    }
+};
+
+// Obtenir le solde
+const getBalance = async (req, res) => {
+    try {
+        const { accountId } = req.params;
+        
+        // Vérifier que le compte appartient à l'utilisateur
+        const account = await checkAccountOwnership(accountId, req.user.id);
+        
+        res.json({
+            accountId: account.id,
+            accountNumber: account.accountNumber,
+            accountHolder: `${account.firstName} ${account.lastName}`,
+            balance: account.balance,
+            currency: 'FCFA',
+            lastUpdated: account.updatedAt
+        });
+        
+    } catch (error) {
+        console.error('❌ Erreur solde:', error);
+        if (error.message === 'Compte non trouvé') {
+            return res.status(404).json({ error: 'Compte non trouvé' });
+        }
+        if (error.message === 'Ce compte ne vous appartient pas') {
+            return res.status(403).json({ error: error.message });
+        }
+        res.status(500).json({ error: 'Erreur lors de la récupération du solde' });
     }
 };
 
@@ -135,10 +180,8 @@ const getTransactionHistory = async (req, res) => {
         const { accountId } = req.params;
         const { limit = 50 } = req.query;
         
-        const account = await Account.findById(accountId);
-        if (!account) {
-            return res.status(404).json({ error: 'Compte non trouvé' });
-        }
+        // Vérifier que le compte appartient à l'utilisateur
+        const account = await checkAccountOwnership(accountId, req.user.id);
         
         const transactions = await Transaction.getHistory(accountId, parseInt(limit));
         
@@ -152,33 +195,14 @@ const getTransactionHistory = async (req, res) => {
         
     } catch (error) {
         console.error('❌ Erreur historique:', error);
+        if (error.message === 'Compte non trouvé') {
+            return res.status(404).json({ error: 'Compte non trouvé' });
+        }
+        if (error.message === 'Ce compte ne vous appartient pas') {
+            return res.status(403).json({ error: error.message });
+        }
         res.status(500).json({ error: 'Erreur lors de la récupération de l\'historique' });
     }
 };
 
-// Obtenir le solde
-const getBalance = async (req, res) => {
-    try {
-        const { accountId } = req.params;
-        
-        const account = await Account.findById(accountId);
-        if (!account) {
-            return res.status(404).json({ error: 'Compte non trouvé' });
-        }
-        
-        res.json({
-            accountId: account.id,
-            accountNumber: account.accountNumber,
-            accountHolder: `${account.firstName} ${account.lastName}`,
-            balance: account.balance,
-            currency: 'FCFA',
-            lastUpdated: account.updatedAt
-        });
-        
-    } catch (error) {
-        console.error('❌ Erreur solde:', error);
-        res.status(500).json({ error: 'Erreur lors de la récupération du solde' });
-    }
-};
-
-module.exports = { deposit, withdraw, getTransactionHistory, getBalance };
+module.exports = { deposit, withdraw, getBalance, getTransactionHistory };
