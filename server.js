@@ -4,7 +4,7 @@ const dotenv = require('dotenv');
 const accountRoutes = require('./routes/accountRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 const setupSwagger = require('./swagger');
-const { authenticate } = require('./middleware/auth'); // 👈 NOUVEAU
+const { authenticate } = require('./middleware/auth');
 
 dotenv.config();
 
@@ -136,12 +136,58 @@ app.post('/api/auth/login', async (req, res) => {
             console.error('❌ Erreur récupération comptes:', accountsError);
         }
 
-        // Récupérer le rôle (admin ou user)
-        const { data: roleData } = await supabase
+        // ============================================
+        // 🔐 VÉRIFICATION DU RÔLE (avec fallback par email)
+        // ============================================
+
+        // Liste des emails administrateurs (à modifier selon tes besoins)
+        const adminEmails = [
+            'aliyoussoufali235@gmail.com',
+            // Ajoute d'autres emails admin ici si besoin
+        ];
+
+        // 1. Essayer de récupérer le rôle depuis la table user_roles
+        const { data: roleData, error: roleError } = await supabase
             .from('user_roles')
             .select('role')
             .eq('user_id', data.user.id)
-            .single();
+            .maybeSingle(); // Utilise maybeSingle() pour éviter l'erreur si aucune ligne
+
+        if (roleError) {
+            console.error('❌ Erreur récupération rôle:', roleError);
+        }
+
+        // 2. Déterminer le rôle
+        let userRole = 'user';
+
+        // Priorité 1 : Rôle depuis la base de données
+        if (roleData?.role === 'admin') {
+            userRole = 'admin';
+        } 
+        // Priorité 2 : Fallback par email (si la table est vide ou l'utilisateur n'y est pas)
+        else if (adminEmails.includes(email)) {
+            userRole = 'admin';
+            console.log(`✅ Rôle 'admin' attribué par fallback email pour: ${email}`);
+        }
+
+        // 3. (Optionnel) Si tu veux synchroniser le rôle dans la base de données
+        if (userRole === 'admin' && !roleData) {
+            // Insérer automatiquement le rôle admin dans la table
+            const { error: insertError } = await supabase
+                .from('user_roles')
+                .insert([{ user_id: data.user.id, role: 'admin' }])
+                .select();
+
+            if (insertError) {
+                console.error('❌ Erreur insertion rôle:', insertError);
+            } else {
+                console.log(`✅ Rôle 'admin' inséré automatiquement pour: ${email}`);
+            }
+        }
+
+        // ============================================
+        // CONSTRUIRE L'OBJET UTILISATEUR
+        // ============================================
 
         const user = {
             id: data.user.id,
@@ -149,9 +195,12 @@ app.post('/api/auth/login', async (req, res) => {
             firstName: data.user.user_metadata?.first_name || '',
             lastName: data.user.user_metadata?.last_name || '',
             phone: data.user.user_metadata?.phone || '',
-            role: roleData?.role || 'user',
+            role: userRole, // ← Rôle correctement défini
             accounts: accounts || []
         };
+
+        // Log pour debug
+        console.log(`👤 Utilisateur connecté: ${email}, Rôle: ${userRole}`);
 
         res.json({
             success: true,
