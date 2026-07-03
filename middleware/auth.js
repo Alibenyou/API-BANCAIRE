@@ -3,6 +3,7 @@ const supabase = require('../config/supabase');
 /**
  * Middleware d'authentification
  * Vérifie que l'utilisateur est connecté via le token JWT
+ * et récupère son rôle (admin/user)
  */
 const authenticate = async (req, res, next) => {
     try {
@@ -24,7 +25,7 @@ const authenticate = async (req, res, next) => {
             });
         }
 
-        // Vérifier le token avec Supabase
+        // 1. Vérifier le token avec Supabase
         const { data, error } = await supabase.auth.getUser(token);
 
         if (error) {
@@ -34,13 +35,26 @@ const authenticate = async (req, res, next) => {
             });
         }
 
-        // Ajouter l'utilisateur à la requête pour les prochains middlewares
+        // 2. Récupérer le rôle de l'utilisateur depuis la table user_roles
+        const { data: roleData, error: roleError } = await supabase
+            .from('user_roles')
+            .select('role')
+            .eq('user_id', data.user.id)
+            .maybeSingle(); // Utiliser maybeSingle() pour éviter l'erreur si aucune ligne
+
+        if (roleError) {
+            console.error('❌ Erreur récupération rôle:', roleError);
+            // On continue avec le rôle par défaut 'user'
+        }
+
+        // 3. Ajouter l'utilisateur à la requête avec son rôle
         req.user = {
             id: data.user.id,
             email: data.user.email,
             firstName: data.user.user_metadata?.first_name || '',
             lastName: data.user.user_metadata?.last_name || '',
-            phone: data.user.user_metadata?.phone || ''
+            phone: data.user.user_metadata?.phone || '',
+            role: roleData?.role || 'user', // ← ICI roleData est bien défini
         };
 
         next();

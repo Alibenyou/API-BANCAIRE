@@ -273,6 +273,48 @@ app.get('/api/accounts/user/:userId', authenticate, async (req, res) => {
     }
 });
 
+// Récupérer tous les utilisateurs (admin uniquement)
+app.get('/api/users', authenticate, async (req, res) => {
+    try {
+        // Vérifier que l'utilisateur est admin
+        if (req.user.role !== 'admin') {
+            return res.status(403).json({ error: 'Accès réservé aux administrateurs' });
+        }
+
+        // Récupérer tous les comptes
+        const { data: accounts, error } = await supabase
+            .from('accounts')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) throw error;
+
+        // Regrouper par user_id
+        const usersMap = new Map();
+        accounts.forEach(acc => {
+            if (!usersMap.has(acc.user_id)) {
+                usersMap.set(acc.user_id, {
+                    id: acc.user_id,
+                    email: acc.email,
+                    firstName: acc.first_name,
+                    lastName: acc.last_name,
+                    phone: acc.phone,
+                    accounts: []
+                });
+            }
+            usersMap.get(acc.user_id).accounts.push(acc);
+        });
+
+        const users = Array.from(usersMap.values());
+
+        res.json({ users });
+
+    } catch (error) {
+        console.error('❌ Erreur récupération utilisateurs:', error);
+        res.status(500).json({ error: 'Erreur lors de la récupération des utilisateurs' });
+    }
+});
+
 // ============================================
 // ROUTES PRINCIPALES
 // ============================================

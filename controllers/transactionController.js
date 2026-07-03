@@ -1,13 +1,21 @@
 const Account = require('../models/Account');
 const Transaction = require('../models/Transaction');
 
-// Vérifier que le compte appartient à l'utilisateur
-const checkAccountOwnership = async (accountId, userId) => {
+// Vérifier l'accès au compte (propriétaire OU admin)
+const checkAccountAccess = async (accountId, user) => {
     const account = await Account.findById(accountId);
     if (!account) throw new Error('Compte non trouvé');
-    if (account.userId !== userId) {
+
+    // Si l'utilisateur est admin, on autorise l'accès immédiatement
+    if (user.role === 'admin') {
+        return account;
+    }
+
+    // Sinon, on vérifie que le compte appartient bien à l'utilisateur
+    if (account.userId !== user.id) {
         throw new Error('Ce compte ne vous appartient pas');
     }
+
     return account;
 };
 
@@ -15,30 +23,27 @@ const checkAccountOwnership = async (accountId, userId) => {
 const deposit = async (req, res) => {
     try {
         const { accountId, amount, description } = req.body;
-        
-        // Validation
+
         if (!accountId) {
             return res.status(400).json({ error: 'ID du compte requis' });
         }
-        
+
         if (!amount || amount <= 0 || isNaN(amount)) {
             return res.status(400).json({ error: 'Le montant doit être un nombre positif' });
         }
-        
-        // Vérifier que le compte appartient à l'utilisateur
-        const account = await checkAccountOwnership(accountId, req.user.id);
-        
+
+        // Vérification avec support admin
+        const account = await checkAccountAccess(accountId, req.user);
+
         if (account.status !== 'active') {
             return res.status(400).json({ error: 'Compte désactivé' });
         }
-        
+
         const oldBalance = account.balance;
         const newBalance = oldBalance + amount;
-        
-        // Mettre à jour le compte
+
         await Account.update(accountId, { balance: newBalance });
-        
-        // Enregistrer la transaction
+
         const transaction = await Transaction.save({
             accountId,
             accountNumber: account.accountNumber,
@@ -48,7 +53,7 @@ const deposit = async (req, res) => {
             newBalance: newBalance,
             description: description || 'Dépôt d\'argent'
         });
-        
+
         res.json({
             success: true,
             message: `Dépôt de ${amount} FCFA effectué avec succès`,
@@ -60,7 +65,7 @@ const deposit = async (req, res) => {
                 date: transaction.date
             }
         });
-        
+
     } catch (error) {
         console.error('❌ Erreur dépôt:', error);
         if (error.message === 'Compte non trouvé') {
@@ -77,24 +82,22 @@ const deposit = async (req, res) => {
 const withdraw = async (req, res) => {
     try {
         const { accountId, amount, description } = req.body;
-        
-        // Validation
+
         if (!accountId) {
             return res.status(400).json({ error: 'ID du compte requis' });
         }
-        
+
         if (!amount || amount <= 0 || isNaN(amount)) {
             return res.status(400).json({ error: 'Le montant doit être un nombre positif' });
         }
-        
-        // Vérifier que le compte appartient à l'utilisateur
-        const account = await checkAccountOwnership(accountId, req.user.id);
-        
+
+        // Vérification avec support admin
+        const account = await checkAccountAccess(accountId, req.user);
+
         if (account.status !== 'active') {
             return res.status(400).json({ error: 'Compte désactivé' });
         }
-        
-        // Vérifier le solde
+
         if (account.balance < amount) {
             return res.status(400).json({
                 error: 'Solde insuffisant',
@@ -103,14 +106,12 @@ const withdraw = async (req, res) => {
                 deficit: amount - account.balance
             });
         }
-        
+
         const oldBalance = account.balance;
         const newBalance = oldBalance - amount;
-        
-        // Mettre à jour le compte
+
         await Account.update(accountId, { balance: newBalance });
-        
-        // Enregistrer la transaction
+
         const transaction = await Transaction.save({
             accountId,
             accountNumber: account.accountNumber,
@@ -120,7 +121,7 @@ const withdraw = async (req, res) => {
             newBalance: newBalance,
             description: description || 'Retrait d\'argent'
         });
-        
+
         res.json({
             success: true,
             message: `Retrait de ${amount} FCFA effectué avec succès`,
@@ -132,7 +133,7 @@ const withdraw = async (req, res) => {
                 date: transaction.date
             }
         });
-        
+
     } catch (error) {
         console.error('❌ Erreur retrait:', error);
         if (error.message === 'Compte non trouvé') {
@@ -149,10 +150,10 @@ const withdraw = async (req, res) => {
 const getBalance = async (req, res) => {
     try {
         const { accountId } = req.params;
-        
-        // Vérifier que le compte appartient à l'utilisateur
-        const account = await checkAccountOwnership(accountId, req.user.id);
-        
+
+        // Vérification avec support admin
+        const account = await checkAccountAccess(accountId, req.user);
+
         res.json({
             accountId: account.id,
             accountNumber: account.accountNumber,
@@ -161,7 +162,7 @@ const getBalance = async (req, res) => {
             currency: 'FCFA',
             lastUpdated: account.updatedAt
         });
-        
+
     } catch (error) {
         console.error('❌ Erreur solde:', error);
         if (error.message === 'Compte non trouvé') {
@@ -179,12 +180,12 @@ const getTransactionHistory = async (req, res) => {
     try {
         const { accountId } = req.params;
         const { limit = 50 } = req.query;
-        
-        // Vérifier que le compte appartient à l'utilisateur
-        const account = await checkAccountOwnership(accountId, req.user.id);
-        
+
+        // Vérification avec support admin
+        const account = await checkAccountAccess(accountId, req.user);
+
         const transactions = await Transaction.getHistory(accountId, parseInt(limit));
-        
+
         res.json({
             accountId,
             accountNumber: account.accountNumber,
@@ -192,7 +193,7 @@ const getTransactionHistory = async (req, res) => {
             totalTransactions: transactions.length,
             transactions: transactions
         });
-        
+
     } catch (error) {
         console.error('❌ Erreur historique:', error);
         if (error.message === 'Compte non trouvé') {
