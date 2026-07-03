@@ -1,70 +1,53 @@
-const supabase = require('../config/supabase');
 
 /**
  * Middleware d'authentification
  * Vérifie que l'utilisateur est connecté via le token JWT
  * et récupère son rôle (admin/user)
  */
+const supabase = require('../config/supabase');
+
 const authenticate = async (req, res, next) => {
     try {
-        // Récupérer le token du header Authorization
         const authHeader = req.headers.authorization;
-        
         if (!authHeader) {
-            return res.status(401).json({ 
-                error: 'Token d\'authentification requis' 
-            });
+            return res.status(401).json({ error: 'Token requis' });
         }
 
-        // Format: "Bearer TOKEN"
         const token = authHeader.split(' ')[1];
-        
         if (!token) {
-            return res.status(401).json({ 
-                error: 'Token d\'authentification invalide' 
-            });
+            return res.status(401).json({ error: 'Token invalide' });
         }
 
-        // 1. Vérifier le token avec Supabase
+        // 1. Vérifier le token
         const { data, error } = await supabase.auth.getUser(token);
-
         if (error) {
-            console.error('❌ Erreur vérification token:', error);
-            return res.status(401).json({ 
-                error: 'Token invalide ou expiré' 
-            });
+            return res.status(401).json({ error: 'Token invalide ou expiré' });
         }
 
-        // 2. Récupérer le rôle de l'utilisateur depuis la table user_roles
-        const { data: roleData, error: roleError } = await supabase
+        // 2. Récupérer le rôle DEPUIS LA BASE DE DONNÉES
+        const { data: roleData } = await supabase
             .from('user_roles')
             .select('role')
             .eq('user_id', data.user.id)
-            .maybeSingle(); // Utiliser maybeSingle() pour éviter l'erreur si aucune ligne
+            .maybeSingle();
 
-        if (roleError) {
-            console.error('❌ Erreur récupération rôle:', roleError);
-            // On continue avec le rôle par défaut 'user'
-        }
-
-        // 3. Ajouter l'utilisateur à la requête avec son rôle
+        // 3. Ajouter l'utilisateur à req.user AVEC LE RÔLE
         req.user = {
             id: data.user.id,
             email: data.user.email,
             firstName: data.user.user_metadata?.first_name || '',
             lastName: data.user.user_metadata?.last_name || '',
-            phone: data.user.user_metadata?.phone || '',
-            role: roleData?.role || 'user', // ← ICI roleData est bien défini
+            role: roleData?.role || 'user', // ← ICI, doit être 'admin'
         };
+
+        console.log(`👤 Auth: ${req.user.email}, Rôle: ${req.user.role}`); // ← LOG IMPORTANT
 
         next();
 
     } catch (error) {
         console.error('❌ Erreur authentification:', error);
-        res.status(500).json({ 
-            error: 'Erreur lors de l\'authentification' 
-        });
+        res.status(500).json({ error: 'Erreur lors de l\'authentification' });
     }
 };
 
-module.exports = { authenticate };
+module.exports = { authenticate };;
