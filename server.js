@@ -171,19 +171,19 @@ app.post('/api/auth/login', async (req, res) => {
         }
 
         // 3. (Optionnel) Si tu veux synchroniser le rôle dans la base de données
-        if (userRole === 'admin' && !roleData) {
-            // Insérer automatiquement le rôle admin dans la table
-            const { error: insertError } = await supabase
-                .from('user_roles')
-                .insert([{ user_id: data.user.id, role: 'admin' }])
-                .select();
+        // if (userRole === 'admin' && !roleData) {
+        //     // Insérer automatiquement le rôle admin dans la table
+        //     const { error: insertError } = await supabase
+        //         .from('user_roles')
+        //         .insert([{ user_id: data.user.id, role: 'admin' }])
+        //         .select();
 
-            if (insertError) {
-                console.error('❌ Erreur insertion rôle:', insertError);
-            } else {
-                console.log(`✅ Rôle 'admin' inséré automatiquement pour: ${email}`);
-            }
-        }
+        //     if (insertError) {
+        //         console.error('❌ Erreur insertion rôle:', insertError);
+        //     } else {
+        //         console.log(`✅ Rôle 'admin' inséré automatiquement pour: ${email}`);
+        //     }
+        // }
 
         // ============================================
         // CONSTRUIRE L'OBJET UTILISATEUR
