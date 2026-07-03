@@ -373,9 +373,16 @@ app.use((err, req, res, next) => {
 // DÉMARRAGE DU SERVEUR
 // ============================================
 
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`✅ Serveur démarré sur http://localhost:${PORT}`);
-    console.log(`📚 Documentation API: http://localhost:${PORT}/api-docs`);
-    console.log(`🔐 Routes d'authentification: /api/auth/register, /api/auth/login`);
-    console.log(`📊 Routes protégées: /api/accounts, /api/transactions`);
-});
+
+// En bas du fichier, remplace la partie app.listen par :
+
+if (process.env.NODE_ENV !== 'test') {
+    app.listen(PORT, '0.0.0.0', () => {
+        console.log(`✅ Serveur démarré sur http://localhost:${PORT}`);
+        console.log(`📚 Documentation API: http://localhost:${PORT}/api-docs`);
+        console.log(`🔐 Routes d'authentification: /api/auth/register, /api/auth/login`);
+        console.log(`📊 Routes protégées: /api/accounts, /api/transactions`);
+    });
+}
+
+export default app;
